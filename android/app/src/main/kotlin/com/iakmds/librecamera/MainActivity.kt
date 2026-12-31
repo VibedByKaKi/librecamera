@@ -78,7 +78,7 @@ class MainActivity : FlutterActivity() {
 
     private fun openItem(path: String, mimeType: String, openInGallery: Boolean) {
         val file = File(path)
-        var uri = FileProvider.getUriForFile(context, "com.iakmds.librecamera.provider", file)
+        var uri = FileProvider.getUriForFile(context, "$packageName.provider", file)
         if (openInGallery) {
             uri = Uri.parse("content:/$path")
         }
@@ -86,7 +86,7 @@ class MainActivity : FlutterActivity() {
         // https://stackoverflow.com/questions/36597247/android-open-image-in-gallery-with-slide-through-images
         // https://stackoverflow.com/questions/34838866/how-to-scroll-among-images-viewed-via-intent-in-android
         context.grantUriPermission(
-                "com.iakmds.librecamera",
+                packageName,
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         )
