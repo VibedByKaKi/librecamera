@@ -74,7 +74,7 @@ flutter {
 
 dependencies {
     implementation("androidx.exifinterface:exifinterface:1.4.2")
-    implementation("androidx.heifwriter:heifwriter:1.1.0")
+    implementation("androidx.heifwriter:heifwriter:1.0.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
 }
