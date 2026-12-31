@@ -1,4 +1,7 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- HEIC needs Android 9, and saving falls back to JPEG before that. -->
+    <uses-sdk tools:overrideLibrary="androidx.heifwriter" />
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-feature android:name="android.hardware.microphone" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />

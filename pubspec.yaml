@@ -33,10 +33,8 @@ dependencies:
   file_picker: ^10.3.8
   flutter:
     sdk: flutter
-  flutter_image_compress: ^2.3.0
   flutter_localizations:
     sdk: flutter
-  image: ^4.1.7
   intl: any
   native_device_orientation: ^2.0.3
   package_info_plus: ^9.0.0

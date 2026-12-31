@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:librecamera/src/models/compress_format.dart';
 import 'package:librecamera/src/utils/preferences.dart';
 
 class FormatButton extends StatefulWidget {

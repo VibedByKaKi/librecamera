@@ -6,11 +6,10 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
-import 'package:image/image.dart' as img;
 import 'package:intl/intl.dart';
 import 'package:librecamera/l10n/app_localizations.dart';
 import 'package:librecamera/main.dart';
+import 'package:librecamera/src/models/compress_format.dart';
 import 'package:librecamera/src/models/media_file.dart';
 import 'package:librecamera/src/pages/settings_page.dart';
 import 'package:librecamera/src/provider/theme_provider.dart';
@@ -1036,83 +1035,30 @@ class _CameraPageState extends State<CameraPage>
         await AndroidMethodChannel().shutterSound();
       }
 
-      var capturedFile = File(capturedXFile.path);
-      final imageBytes = await capturedFile.readAsBytes();
+      final flip =
+          !_isRearCameraSelectedNotifier.value &&
+          Preferences.getFlipFrontCameraPhoto();
+      final compress = Preferences.getEnableCompression();
+      // The format is only selectable while compression is enabled.
+      final format = compress
+          ? CompressFormat.values.firstWhere(
+              (format) => format.name == Preferences.getCompressFormat(),
+              orElse: () => .jpeg,
+            )
+          : CompressFormat.jpeg;
 
-      final directory = Preferences.getSavePath();
-
-      final format = CompressFormat.values.firstWhere(
-        (format) => format.name == Preferences.getCompressFormat(),
-        orElse: () => .jpeg,
+      final savedFile = await _savePhoto(
+        source: File(capturedXFile.path),
+        format: format,
+        compress: compress,
+        flip: flip,
       );
-      final String fileFormat;
-      switch (format) {
-        case .jpeg:
-          fileFormat = 'jpg';
-        case .png:
-          fileFormat = 'png';
-        case .webp:
-          fileFormat = 'webp';
-        case .heic:
-          fileFormat = 'heic';
-      }
-
-      final path = '$directory/IMG_${timestamp()}.$fileFormat';
-
-      var decodedImage = await compute(img.decodeImage, imageBytes);
-
-      if (!_isRearCameraSelectedNotifier.value &&
-          Preferences.getFlipFrontCameraPhoto()) {
-        decodedImage = img.flipHorizontal(decodedImage!);
-      }
-
-      if (!Preferences.getKeepEXIFMetadata()) {
-        decodedImage?.exif = img.ExifData();
-      }
-
-      final encodedImage = await compute(img.encodeJpg, decodedImage!);
-      await capturedFile.writeAsBytes(
-        encodedImage,
-        flush: true,
-      );
-
-      Uint8List? fileBytes;
-
-      if (Preferences.getEnableCompression()) {
-        fileBytes = await FlutterImageCompress.compressWithFile(
-          capturedFile.path,
-          minHeight: decodedImage.height,
-          minWidth: decodedImage.width,
-          quality: Preferences.getCompressQuality(),
-          keepExif: Preferences.getKeepEXIFMetadata(),
-          format: format,
-        );
-      } else {
-        fileBytes = await capturedFile.readAsBytes();
-      }
-
-      try {
-        if (fileBytes == null) {
-          throw Exception('Failed to compress image.');
-        }
-
-        final savedFile = await capturedFile.copy(path);
-        await savedFile.writeAsBytes(fileBytes);
-
-        final methodChannel = AndroidMethodChannel();
-        await methodChannel.updateItem(file: savedFile);
-        capturedFile = File(path);
-      } catch (e) {
-        if (mounted) showSnackbar(text: e.toString());
-      }
-
-      if (kDebugMode) {
-        print('Picture saved to $path');
-      }
       _takingPictureNotifier.value = false;
 
-      _recentMediaFile = capturedFile.path.mediaFileByEnding();
-      _capturedFile = capturedFile;
+      if (savedFile != null) {
+        _recentMediaFile = savedFile.path.mediaFileByEnding();
+        _capturedFile = savedFile;
+      }
 
       try {
         await File(capturedXFile.path).delete();
@@ -1128,6 +1074,52 @@ class _CameraPageState extends State<CameraPage>
         print('$e: ${e.description}');
       }
       return null;
+    }
+  }
+
+  /// Saves the camera's JPEG, falling back to an unprocessed copy on failure.
+  Future<File?> _savePhoto({
+    required File source,
+    required CompressFormat format,
+    required bool compress,
+    required bool flip,
+  }) async {
+    final methodChannel = AndroidMethodChannel();
+    final name = '${Preferences.getSavePath()}/IMG_${timestamp()}';
+
+    Future<File> save(
+      CompressFormat format, {
+      required bool compress,
+      required bool flip,
+    }) async {
+      final extension = format == .jpeg ? 'jpg' : format.name;
+      final destination = File('$name.$extension');
+      await methodChannel.savePhoto(
+        source: source,
+        destination: destination,
+        format: format,
+        quality: Preferences.getCompressQuality(),
+        compress: compress,
+        keepExif: Preferences.getKeepEXIFMetadata(),
+        flip: flip,
+      );
+      await methodChannel.updateItem(file: destination);
+      if (kDebugMode) {
+        print('Picture saved to ${destination.path}');
+      }
+      return destination;
+    }
+
+    try {
+      return await save(format, compress: compress, flip: flip);
+    } catch (e) {
+      if (mounted) showSnackbar(text: e.toString());
+      try {
+        return await save(.jpeg, compress: false, flip: false);
+      } catch (e) {
+        if (mounted) showSnackbar(text: e.toString());
+        return null;
+      }
     }
   }
 
@@ -1584,6 +1576,26 @@ class _CameraPageState extends State<CameraPage>
 
 class AndroidMethodChannel {
   static const _channel = MethodChannel('media_store');
+
+  Future<void> savePhoto({
+    required File source,
+    required File destination,
+    required CompressFormat format,
+    required int quality,
+    required bool compress,
+    required bool keepExif,
+    required bool flip,
+  }) async {
+    await _channel.invokeMethod('savePhoto', {
+      'source': source.path,
+      'destination': destination.path,
+      'format': format.name,
+      'quality': quality,
+      'compress': compress,
+      'keepExif': keepExif,
+      'flip': flip,
+    });
+  }
 
   Future<void> updateItem({required File file}) async {
     await _channel.invokeMethod('updateItem', {'path': file.path});
