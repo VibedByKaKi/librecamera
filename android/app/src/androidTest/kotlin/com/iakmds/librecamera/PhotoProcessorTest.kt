@@ -10,7 +10,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -110,6 +109,16 @@ class PhotoProcessorTest {
         return file
     }
 
+    // A missing tag reads as undefined, which viewers show like normal.
+    private fun orientationOf(file: File): Int {
+        val orientation = ExifInterface(file).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)
+        return if (orientation == ExifInterface.ORIENTATION_UNDEFINED) {
+            ExifInterface.ORIENTATION_NORMAL
+        } else {
+            orientation
+        }
+    }
+
     private fun checkFormat(case: String, output: File, format: String) {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(output.path, options)
@@ -128,14 +137,12 @@ class PhotoProcessorTest {
     }
 
     private fun checkUntouched(case: String, source: File, output: File, orientation: Int) {
-        val saved = ExifInterface(output).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
-        assertEquals(case, orientation, saved)
+        assertEquals(case, orientation, orientationOf(output))
         assertTrue(case, BitmapFactory.decodeFile(source.path).sameAs(BitmapFactory.decodeFile(output.path)))
     }
 
     private fun checkUpright(case: String, output: File, orientation: Int, flip: Boolean) {
-        val saved = ExifInterface(output).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
-        assertNotEquals(case, ExifInterface.ORIENTATION_ROTATE_90, saved)
+        assertEquals(case, ExifInterface.ORIENTATION_NORMAL, orientationOf(output))
         val bitmap = BitmapFactory.decodeFile(output.path)
         val portrait = orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
             orientation == ExifInterface.ORIENTATION_ROTATE_270
