@@ -20,10 +20,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import android.view.KeyEvent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private val photoExecutor = Executors.newSingleThreadExecutor()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
@@ -43,6 +47,9 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "media_store")
                 .setMethodCallHandler { call, result ->
                     when (call.method) {
+                        "savePhoto" -> {
+                            savePhoto(call, result)
+                        }
                         "updateItem" -> {
                             updateItem(call.argument("path")!!)
                             result.success(null)
@@ -69,6 +76,27 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
+    }
+
+    private fun savePhoto(call: MethodCall, result: MethodChannel.Result) {
+        val source = File(call.argument<String>("source")!!)
+        val destination = File(call.argument<String>("destination")!!)
+        val format = call.argument<String>("format")!!
+        val quality = call.argument<Int>("quality")!!
+        val compress = call.argument<Boolean>("compress")!!
+        val keepExif = call.argument<Boolean>("keepExif")!!
+        val flip = call.argument<Boolean>("flip")!!
+        val cache = cacheDir
+
+        photoExecutor.execute {
+            try {
+                PhotoProcessor.save(source, destination, format, quality, compress, keepExif, flip, cache)
+                runOnUiThread { result.success(null) }
+            } catch (e: Throwable) {
+                // Throwable so that running out of memory also reaches the fallback.
+                runOnUiThread { result.error("savePhoto", e.toString(), null) }
+            }
+        }
     }
 
     private fun updateItem(path: String) {
